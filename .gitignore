@@ -1,0 +1,14 @@
+.venv/
+.venv-train/
+__pycache__/
+data/
+models/
+runtime/
+brain/out/
+brain/data/
+*.kbak
+*.pt
+*.gguf
+*.onnx
+_recovery/logs/
+_recovery/fragments/

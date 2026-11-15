@@ -1,0 +1,14 @@
+# CIPHER runtime (Python 3.14, Windows). The core - guard, audit log, router,
+# CLI - is stdlib only; these power the optional layers.
+cryptography          # vault: encryption at rest, backups
+numpy
+sounddevice           # microphone / speaker
+faster-whisper        # speech-to-text (av is stubbed - see voice/_compat.py)
+piper-tts             # text-to-speech
+resemblyzer           # owner voice lock (install with --no-deps; needs torch, librosa)
+torch                 # voice lock, vision, intent brain
+torchvision           # vision (falls back to analysis/_mobilenet if blocked)
+pillow
+pandas
+openpyxl              # Excel in analyze
+pypdf                 # PDFs in the library
