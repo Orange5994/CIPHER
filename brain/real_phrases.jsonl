@@ -1,0 +1,68 @@
+{"text": "Can you just tell me time?", "intent": "get_time", "arg": null, "split": "train"}
+{"text": "The user tells me the time.", "intent": "get_time", "arg": null, "split": "test"}
+{"text": "Can you open the Chrome?", "intent": "open_app", "arg": "Chrome", "split": "train"}
+{"text": "Can you open Notepad and write good morning?", "intent": "open_app", "arg": "Notepad", "split": "test"}
+{"text": "About the NVIDIA.", "intent": "unknown", "arg": null, "split": "train"}
+{"text": "Bye.", "intent": "unknown", "arg": null, "split": "train"}
+{"text": "Bye-bye.", "intent": "unknown", "arg": null, "split": "test"}
+{"text": "Can you explain this in simpler details? The definition you have given is too complex for me to understand. I can answer this with an example.", "intent": "unknown", "arg": null, "split": "train"}
+{"text": "Can you explain this in simpler words?", "intent": "unknown", "arg": null, "split": "test"}
+{"text": "Can you just turn?", "intent": "unknown", "arg": null, "split": "train"}
+{"text": "Can you research the web about the old task brand?", "intent": "unknown", "arg": null, "split": "train"}
+{"text": "Can you search...", "intent": "unknown", "arg": null, "split": "test"}
+{"text": "Can you tell me about Intrascience?", "intent": "unknown", "arg": null, "split": "train"}
+{"text": "Can you tell me which directory you are from?", "intent": "unknown", "arg": null, "split": "train"}
+{"text": "Can you understand Hindi and can you talk in Hindi?", "intent": "unknown", "arg": null, "split": "test"}
+{"text": "Care well?", "intent": "unknown", "arg": null, "split": "train"}
+{"text": "Careful, I'm going to have to do a lot of stuff, I'm going to have to do a lot of stuff.", "intent": "unknown", "arg": null, "split": "train"}
+{"text": "Close.", "intent": "unknown", "arg": null, "split": "test"}
+{"text": "Closed Captioning by Kris Brandhagen.", "intent": "unknown", "arg": null, "split": "train"}
+{"text": "Do you want to...", "intent": "unknown", "arg": null, "split": "train"}
+{"text": "Go to search the NVIDIA website and tell me what are the models they have just currently published, like NLM models basically.", "intent": "unknown", "arg": null, "split": "test"}
+{"text": "How does a python list differ from a tuple?", "intent": "unknown", "arg": null, "split": "train"}
+{"text": "I cannot open", "intent": "unknown", "arg": null, "split": "train"}
+{"text": "I can't see the text you have written.", "intent": "unknown", "arg": null, "split": "test"}
+{"text": "I just want you to answer some of the questions I would be asking to you.", "intent": "unknown", "arg": null, "split": "train"}
+{"text": "I just want you to research the...", "intent": "unknown", "arg": null, "split": "train"}
+{"text": "I just wanted to search for", "intent": "unknown", "arg": null, "split": "test"}
+{"text": "I just wanted you to search my web.", "intent": "unknown", "arg": null, "split": "train"}
+{"text": "I'll just ask some questions, I just want you to answer them.", "intent": "unknown", "arg": null, "split": "train"}
+{"text": "I'm going to do this with the video, and I'll see you next time.", "intent": "unknown", "arg": null, "split": "test"}
+{"text": "I'm listening. It sounds like... Sorry.", "intent": "unknown", "arg": null, "split": "train"}
+{"text": "I'm not sure if I can do this, but I'm not sure if I can do this.", "intent": "unknown", "arg": null, "split": "train"}
+{"text": "It's going good.", "intent": "unknown", "arg": null, "split": "test"}
+{"text": "It's going great.", "intent": "unknown", "arg": null, "split": "train"}
+{"text": "Kanishka Gussudzia.", "intent": "unknown", "arg": null, "split": "train"}
+{"text": "Keep you a little bit, stop.", "intent": "unknown", "arg": null, "split": "test"}
+{"text": "Let's all know.", "intent": "unknown", "arg": null, "split": "train"}
+{"text": "My question is...", "intent": "unknown", "arg": null, "split": "train"}
+{"text": "Nothing is written in the Notepad, you'll just open it.", "intent": "unknown", "arg": null, "split": "test"}
+{"text": "Okay, my first.", "intent": "unknown", "arg": null, "split": "train"}
+{"text": "Okay, well.", "intent": "unknown", "arg": null, "split": "train"}
+{"text": "Open new tab in the Notepad and stare right about yourself.", "intent": "unknown", "arg": null, "split": "test"}
+{"text": "Or why is checking a raw path prefix insufficient to prevent traversal?", "intent": "unknown", "arg": null, "split": "train"}
+{"text": "Question is...", "intent": "unknown", "arg": null, "split": "train"}
+{"text": "Research, I just wanted to research about the", "intent": "unknown", "arg": null, "split": "test"}
+{"text": "Save for.", "intent": "unknown", "arg": null, "split": "train"}
+{"text": "Search web and research.", "intent": "unknown", "arg": null, "split": "train"}
+{"text": "So my first question is...", "intent": "unknown", "arg": null, "split": "test"}
+{"text": "So why is checking a raw path prefix insufficient?", "intent": "unknown", "arg": null, "split": "train"}
+{"text": "Tell me the features that you have currently.", "intent": "unknown", "arg": null, "split": "train"}
+{"text": "Tell me where your code files are.", "intent": "unknown", "arg": null, "split": "test"}
+{"text": "Ten-year for the non-go.", "intent": "unknown", "arg": null, "split": "train"}
+{"text": "The Notepad.", "intent": "unknown", "arg": null, "split": "train"}
+{"text": "The user gives short commands to the user, the user gives short commands to the user, but the user gives short commands to the user.", "intent": "unknown", "arg": null, "split": "test"}
+{"text": "There you go.", "intent": "unknown", "arg": null, "split": "train"}
+{"text": "There's a lot of people here, I don't know.", "intent": "unknown", "arg": null, "split": "train"}
+{"text": "Three happenin' but new run.", "intent": "unknown", "arg": null, "split": "test"}
+{"text": "We are going to have a nice look at the screen, and we are going to have a nice look at the screen.", "intent": "unknown", "arg": null, "split": "train"}
+{"text": "Well, I mean.", "intent": "unknown", "arg": null, "split": "train"}
+{"text": "What is a validation set?", "intent": "unknown", "arg": null, "split": "test"}
+{"text": "What is an application attack surface?", "intent": "unknown", "arg": null, "split": "train"}
+{"text": "What is Memory Forensics?", "intent": "unknown", "arg": null, "split": "train"}
+{"text": "What is the central cause of SQL injection?", "intent": "unknown", "arg": null, "split": "test"}
+{"text": "What is...", "intent": "unknown", "arg": null, "split": "train"}
+{"text": "Why is machine code architecture specific?", "intent": "unknown", "arg": null, "split": "train"}
+{"text": "Why should transaction cost be modelled by liquidity or order size when possible?", "intent": "unknown", "arg": null, "split": "test"}
+{"text": "Yes, I like to do that.", "intent": "unknown", "arg": null, "split": "train"}
+{"text": "You can search this on Google.", "intent": "unknown", "arg": null, "split": "train"}
