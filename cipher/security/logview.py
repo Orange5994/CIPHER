@@ -1,3 +1,8 @@
+"""Read-only views of the audit log: filter, summarize, and an HTML report.
+
+Never writes to the chain. Rebuilt 2026-10-07.
+"""
+
 from __future__ import annotations
 
 import html
@@ -15,7 +20,7 @@ def filter_entries(entries: list[dict], action: str | None = None,
             continue
         if actor and e.get("actor") != actor:
             continue
-        if since and e.get("ts", "") < since:
+        if since and e.get("ts", "") < since:   # ISO timestamps sort as strings
             continue
         if contains and contains.lower() not in e.get("detail", "").lower():
             continue
@@ -48,6 +53,7 @@ def _cls(decision: str) -> str:
 
 
 def html_report(entries: list[dict], out_path: str, chain_ok: bool, chain_msg: str) -> str:
+    """Write a standalone HTML report to `out_path`; returns the path."""
     from pathlib import Path
     p = Path(out_path)
     p.parent.mkdir(parents=True, exist_ok=True)

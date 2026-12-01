@@ -1,3 +1,21 @@
+"""The desktop window, laid out like the owner's HUD mockup (2026-10-17).
+
+    python -m cipher gui
+
+Header (name, status pill, clock) / left panel (system stats, status, latest
+system changes) / centre HUD (orb.py) / right panel (conversation) / footer
+(last heard, start-stop button, TERMINAL drawer with a badge).
+
+SYSTEM CHANGES comes straight from the audit log, so nothing acts on this PC
+without showing up. The mockup's weather box would need the internet, which
+this assistant never uses, so that slot shows local status instead.
+
+Threading: the voice loop runs on a worker thread and Tk owns the main
+thread. The worker never touches a widget - everything crosses a queue that
+the main thread drains on a timer. Confirm/PIN prompts are dialogs handed to
+the same Controller; the guard still decides.
+"""
+
 from __future__ import annotations
 
 import queue
@@ -23,6 +41,7 @@ HEAD = ("Segoe UI Semibold", 8)
 BODY = ("Segoe UI", 9)
 SMALL = ("Segoe UI", 8)
 
+# guard decision -> (plain words, colour)
 DECISION = {
     "allowed": ("DONE", GREEN),
     "authorized": ("DONE (you approved)", GREEN),
@@ -35,6 +54,7 @@ DECISION = {
 
 
 class _Tee:
+    """Write to the real stream AND to the queue the window drains."""
 
     def __init__(self, real, q: "queue.Queue") -> None:
         self.real, self.q = real, q
@@ -100,11 +120,12 @@ class CipherWindow:
         audit_log.listeners.append(self._listener)
 
         self._load_history()
-        sysinfo.cpu_percent()
+        sysinfo.cpu_percent()               # first call only primes the delta
         self.root.after(60, self._drain)
         self._tick_clock()
         self._tick_stats()
 
+    # --- helpers ------------------------------------------------------------
 
     def _box(self, column: int):
         f = self.tk.Frame(self.root, bg=PANEL, highlightthickness=1,
@@ -138,6 +159,7 @@ class CipherWindow:
         bar = c.create_rectangle(0, 0, 0, 4, fill=CYAN, outline="")
         return c, bar, val
 
+    # --- header ---------------------------------------------------------------
 
     def _build_header(self) -> None:
         tk = self.tk
@@ -167,6 +189,7 @@ class CipherWindow:
         self.date_lbl = tk.Label(clock, bg=BG, fg=MUTED, font=SMALL)
         self.date_lbl.pack(anchor="e")
 
+    # --- left panel -------------------------------------------------------------
 
     def _build_left(self) -> None:
         left = self._box(0)
@@ -203,12 +226,14 @@ class CipherWindow:
         except Exception:
             return 0
 
+    # --- centre ----------------------------------------------------------------
 
     def _build_center(self) -> None:
         self.canvas = self.tk.Canvas(self.root, bg=BG, highlightthickness=0)
         self.canvas.grid(row=1, column=1, sticky="nsew", pady=6)
         self.orb = Orb(self.canvas)
 
+    # --- right panel: conversation ---------------------------------------------
 
     def _build_right(self) -> None:
         right = self._box(2)
@@ -244,6 +269,7 @@ class CipherWindow:
         t.configure(state="disabled")
 
     def _load_history(self) -> None:
+        """Last few exchanges from the activity log, as conversation."""
         heard = re.compile(r'^\[\d+ \w+ \d+, (\d+:\d+):\d+\] You said: "(.*)"$')
         note = re.compile(r"^\[\d+ \w+ \d+, (\d+:\d+):\d+\] -- (session \w+)$")
         lines = self.activity.tail(60).splitlines()
@@ -261,6 +287,7 @@ class CipherWindow:
                 if s.startswith(label):
                     self._say_line("bot", s[len(label):], "")
 
+    # --- footer ------------------------------------------------------------------
 
     def _build_footer(self) -> None:
         tk = self.tk
@@ -299,14 +326,16 @@ class CipherWindow:
 
     def _set_button(self, running: bool) -> None:
         self.running = running
-        if running:
+        if running:      # square = stop
             self.btn.coords(self.btn_icon, 21, 21, 35, 21, 35, 35, 21, 35)
-        else:
+        else:            # triangle = start
             self.btn.coords(self.btn_icon, 23, 18, 23, 38, 39, 28)
 
     def _scan_area(self) -> None:
+        """WiFi motion scan. Goes through the Controller like a spoken command,
+        so the guard confirms it and the audit log records it."""
         if self.scan_btn.cget("fg") == AMBER:
-            return
+            return                          # one already running
         self.scan_btn.configure(text="  SCANNING 15s...  ", fg=AMBER)
         self._say_line("you", "scan the area")
         threading.Thread(target=self._scan_worker, daemon=True).start()
@@ -321,6 +350,7 @@ class CipherWindow:
         self.q.put(("ev", "said", msg))
         self.q.put(("ev", "scan_done", ""))
 
+    # --- terminal drawer ---------------------------------------------------------
 
     def _build_drawer(self) -> None:
         tk = self.tk
@@ -356,6 +386,7 @@ class CipherWindow:
         else:
             self.drawer.withdraw()
 
+    # --- timers ------------------------------------------------------------------
 
     def _tick_clock(self) -> None:
         now = datetime.now()
@@ -379,9 +410,10 @@ class CipherWindow:
             show(self.bat, b[0] if b else 0,
                  (f"{b[0]:.0f}%" + (" +" if b[1] else "")) if b else "n/a")
         except Exception:
-            pass
+            pass                # stats are decoration; never break the window
         self.root.after(2000, self._tick_stats)
 
+    # --- the voice loop -----------------------------------------------------------
 
     def start(self) -> None:
         if self.thread is not None and self.thread.is_alive():
@@ -396,7 +428,8 @@ class CipherWindow:
         self.thread.start()
 
     def stop(self) -> None:
-        self._stop_wanted = True
+        """Stop now: cut the speech, close the mic (see Assistant.stop)."""
+        self._stop_wanted = True            # in case the models are still loading
         if self.assistant is not None:
             self.assistant.stop()
         self.orb.set_hint("stopping...")
@@ -412,7 +445,7 @@ class CipherWindow:
             a.pin_fn = self._pin
             sys.stdout = _Tee(self._stdout, self.q)
             sys.stderr = _Tee(self._stderr, self.q)
-            if not self._stop_wanted:
+            if not self._stop_wanted:       # stop pressed while loading
                 a.run()
         except Exception as e:
             self.q.put(("out", f"\n[gui] the voice loop stopped: {e!r}\n"))
@@ -421,8 +454,10 @@ class CipherWindow:
             self.q.put(("ev", "state", "idle"))
             self.q.put(("ev", "stopped", ""))
 
+    # --- prompts (still the guard's decision, only a different keyboard) ----------
 
     def _on_main(self, fn):
+        """Run `fn` on the Tk thread and block this one until it answers."""
         done = threading.Event()
         box = {}
 
@@ -456,8 +491,9 @@ class CipherWindow:
         if self.assistant is not None:
             return bool(self.assistant.identity.verify_pin(pin))
         from ..security.identity import Identity
-        return bool(Identity().verify_pin(pin))
+        return bool(Identity().verify_pin(pin))   # scan button, voice loop off
 
+    # --- queue -> widgets (main thread only) --------------------------------------
 
     def _append(self, widget, text: str, tag: str | None = None) -> None:
         widget.configure(state="normal")
@@ -467,7 +503,7 @@ class CipherWindow:
 
     def _drain(self) -> None:
         chunks = []
-        for _ in range(400):
+        for _ in range(400):                 # bounded, so the UI stays alive
             try:
                 item = self.q.get_nowait()
             except queue.Empty:
@@ -513,11 +549,12 @@ class CipherWindow:
             self.books_lbl.configure(text=str(self._book_count()))
 
     def _show_change(self, e: dict) -> None:
+        """One audit entry -> SYSTEM CHANGES (panel + drawer) and the daily log."""
         from ..control.router import HIGH_ACTIONS, MEDIUM_ACTIONS
 
         name = e.get("action", "?")
         if name == "chat":
-            return
+            return                      # talking changes nothing on the PC
         decision = e.get("decision", "")
         risk = ("HIGH" if name in HIGH_ACTIONS else
                 "MEDIUM" if name in MEDIUM_ACTIONS else "read-only")
@@ -536,6 +573,7 @@ class CipherWindow:
             self.unseen += 1
             self.badge.configure(text=str(self.unseen), bg=AMBER)
 
+    # --- shutdown --------------------------------------------------------------
 
     def close(self) -> None:
         if self.assistant is not None:
@@ -551,10 +589,10 @@ class CipherWindow:
 def run_app() -> int:
     try:
         import tkinter as tk
-    except Exception as e:
+    except Exception as e:      # a Python built without Tk
         print(f"The window needs Tkinter, which isn't available: {e}")
         return 1
-    try:
+    try:    # crisp text on scaled displays instead of Windows' blurry upscale
         import ctypes
         ctypes.windll.shcore.SetProcessDpiAwareness(1)
     except Exception:

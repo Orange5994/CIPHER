@@ -1,3 +1,17 @@
+"""Room motion scan from this laptop's own WiFi signal (RSSI only).
+
+Same method as RuView's Windows mode (ADR-013, github.com/ruvnet/RuView#36):
+sample the link's signal strength from `netsh wlan show interfaces` ~2x a
+second, then judge movement from how much it wobbles. A person walking
+between the laptop and the router swings it 3-10 dBm; an empty room holds
+steady. Rebuilt here instead of importing RuView because its pipeline needs
+scipy, which Smart App Control blocks on this machine.
+
+What it can NOT do: breathing, heart rate, counting people, seeing through
+walls. netsh reports whole dBm, so only coarse movement in the signal path
+shows up. It reads only OUR connection - it never lists other networks.
+"""
+
 from __future__ import annotations
 
 import re
@@ -5,8 +19,10 @@ import statistics
 import subprocess
 import time
 
+# ponytail: fixed thresholds from RuView's classifier (variance 0.3 dBm^2).
+# Rooms differ; if an empty room reads "slight movement", raise these.
 STILL_VARIANCE = 0.3
-ACTIVE_STEP = 1.5
+ACTIVE_STEP = 1.5       # mean dBm change between consecutive samples
 
 
 def _read_dbm() -> float | None:
@@ -22,7 +38,7 @@ def _read_dbm() -> float | None:
     if m:
         return float(m.group(1))
     m = re.search(r"^\s*Signal\s*:\s*(\d+)\s*%", out, re.M | re.I)
-    if m:
+    if m:   # Windows' quality % maps linearly onto -100..-50 dBm
         return int(m.group(1)) / 2 - 100
     return None
 
@@ -46,7 +62,7 @@ def room_scan(seconds: float = 15.0) -> str:
             if v is None:
                 return "Not connected to WiFi, so there's no signal to read."
             samples.append(v)
-            time.sleep(0.3)
+            time.sleep(0.3)         # netsh itself takes ~0.2-0.4 s
     except PermissionError as e:
         return str(e)
     except Exception as e:

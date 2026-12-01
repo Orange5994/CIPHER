@@ -1,3 +1,11 @@
+"""Command line: `python -m cipher <command>`.
+
+Rebuilt 2026-10-07. cmd_run, cmd_listen, cmd_log, cmd_identify, cmd_do,
+cmd_chat, cmd_gui and the voice-enroll tail are the recovered originals; the
+rest follow the command set recorded in the project notes. Heavy modules
+(voice, chat, analysis) are imported inside the command that needs them.
+"""
+
 from __future__ import annotations
 
 import argparse
@@ -10,6 +18,8 @@ from .security.identity import Identity
 
 _ATTEST_PHRASE = "I OWN THIS OR HAVE WRITTEN PERMISSION"
 
+
+# --- confirmation callbacks (typed, at the keyboard) -----------------------
 
 def _confirm(prompt: str) -> bool:
     print(f"\n  {prompt}")
@@ -40,6 +50,8 @@ def _controller():
     return Controller(identity=identity), identity
 
 
+# --- setup & identity ------------------------------------------------------
+
 def cmd_enroll(args) -> int:
     identity = Identity()
     if identity.is_enrolled() and not getattr(args, "reset", False):
@@ -68,10 +80,13 @@ def _record_samples(n: int, seconds: float = 4.0) -> list:
 
 
 def cmd_voice_enroll(args) -> int:
+    """Record the owner's voiceprint; turns the owner voice lock ON."""
     from .voice.speaker_id import SpeakerVerifier
     sv = SpeakerVerifier(threshold=args.threshold)
     samples = _record_samples(args.samples)
     sv.enroll(samples)
+    # Persist the strictness, or the run loop silently falls back to the default
+    # and this flag is a lie.
     cfg = Config.load()
     cfg.voice_threshold = args.threshold
     cfg.save()
@@ -84,6 +99,7 @@ def cmd_voice_enroll(args) -> int:
 
 
 def cmd_setup(args) -> int:
+    """PIN, then voiceprint, then (optionally) encryption - in one pass."""
     print("Step 1/3 - second-factor PIN (guards destructive actions)")
     if Identity().is_enrolled() and not args.reset:
         print("  already set - skipping (use --reset to change it)")
@@ -110,6 +126,7 @@ def cmd_setup(args) -> int:
 
 
 def cmd_setup_gui(args) -> int:
+    """Open the pop-up setup window (for when the terminal won't take input)."""
     try:
         from .enroll_gui import main as gui_main
         return gui_main()
@@ -119,6 +136,7 @@ def cmd_setup_gui(args) -> int:
 
 
 def cmd_gui(args) -> int:
+    """Open the desktop window: listening orb, terminal, activity log."""
     from .ui.app import run_app
     return run_app()
 
@@ -152,6 +170,8 @@ def cmd_status(args) -> int:
         print("Conversation     : unavailable")
     return 0
 
+
+# --- the audit log ---------------------------------------------------------
 
 def _apply_log_filters(entries, args):
     from .security.logview import filter_entries
@@ -202,11 +222,14 @@ def cmd_log(args) -> int:
         print(f"HTML report written: {path}")
         return 0
 
+    # show
     for e in entries[-args.last:]:
         print(f"#{e['seq']:<5} {e['ts'][:19]}  {e['actor']:<6} {e['action']:<16} "
               f"{e['decision']:<22} {e['detail']}")
     return 0
 
+
+# --- voice -----------------------------------------------------------------
 
 def cmd_say(args) -> int:
     from .voice.tts import Speaker
@@ -215,9 +238,12 @@ def cmd_say(args) -> int:
 
 
 def cmd_listen(args) -> int:
+    """Record from the mic and transcribe (push-to-talk, fixed window)."""
     cfg = Config.load()
     from .voice.stt import Transcriber
     print(f"Loading STT model '{cfg.stt_model}' ...")
+    # Same name-biasing the run loop uses, so what you see here is what the wake
+    # word actually gets. Without it this command was a misleading diagnostic.
     stt = Transcriber(
         cfg.stt_model,
         hotwords=cfg.assistant_name,
@@ -242,6 +268,7 @@ def cmd_listen(args) -> int:
 
 
 def cmd_run(args) -> int:
+    """Start the always-listening assistant loop."""
     cfg = Config.load()
     from .voice.assistant import Assistant
     a = Assistant(
@@ -257,7 +284,10 @@ def cmd_run(args) -> int:
     return 0
 
 
+# --- commands without voice ------------------------------------------------
+
 def cmd_do(args) -> int:
+    """Run a single laptop command through the guard (no voice needed)."""
     ctrl, identity = _controller()
     text = " ".join(args.command)
     res = ctrl.execute(text, _confirm, _second_factor(identity))
@@ -266,6 +296,12 @@ def cmd_do(args) -> int:
 
 
 def cmd_chat(args) -> int:
+    """Talk to the local conversational model - no mic, no voice lock.
+
+    This is the chat layer ONLY. It cannot run actions: use `do` for those.
+    Handy for checking the model is alive and for tuning the persona without
+    sitting through the voice loop.
+    """
     from . import chat
 
     cfg = Config.load()
@@ -277,6 +313,7 @@ def cmd_chat(args) -> int:
         return 1
 
     def stream_reply(text: str, prefix: str) -> bool:
+        """Print the reply sentence by sentence, as the model writes it."""
         stream = chat.reply_stream(text, cfg)
         if stream is None:
             print("(no reply - the model server could not be reached)")
@@ -302,6 +339,46 @@ def cmd_chat(args) -> int:
     return 0
 
 
+def cmd_chatbot(args) -> int:
+    """The chat window: a ChatGPT-style page on 127.0.0.1, CIPHER's brain behind it."""
+    from .ui import webchat
+    return webchat.serve(port=args.port, open_browser=not args.no_browser,
+                         public_hosts=args.public_host)
+
+
+def cmd_chatbot_user(args) -> int:
+    """Accounts for the chat window. Passwords are typed here, never shown,
+    and stored only as salted scrypt hashes (data/chat_users.json)."""
+    from datetime import datetime
+    from .ui import webchat
+    if args.op == "list":
+        users = webchat._users()
+        for name, rec in sorted(users.items()):
+            print(f"  {name:20} {rec['role']:7} since {datetime.fromtimestamp(rec['created']):%Y-%m-%d}")
+        print("" if users else "  No accounts yet: python -m cipher chatbot-user add <name> --owner")
+        return 0
+    if not args.name:
+        print("Which account? e.g. python -m cipher chatbot-user add sahil --owner")
+        return 2
+    if args.op == "remove":
+        ok = webchat.remove_user(args.name)
+        print(f"Removed {args.name} - signed out everywhere." if ok else f"No account {args.name!r}.")
+        return 0 if ok else 1
+    role = "owner" if args.owner else "member"
+    pw = getpass.getpass(f"  Password for {args.name} ({webchat.MIN_PASSWORD}+ characters): ")
+    if getpass.getpass("  Again: ") != pw:
+        print("They don't match - nothing changed.")
+        return 1
+    try:
+        webchat.add_user(args.name, pw, role)
+    except ValueError as e:
+        print(f"Not saved: {e}.")
+        return 1
+    print(f"Saved {args.name.lower()} as {role}."
+          + (" Members can chat, nothing else." if role == "member" else ""))
+    return 0
+
+
 def _via_controller(text: str) -> int:
     ctrl, identity = _controller()
     res = ctrl.execute(text, _confirm, _second_factor(identity))
@@ -310,10 +387,12 @@ def _via_controller(text: str) -> int:
 
 
 def cmd_analyze(args) -> int:
+    """Summarize a dataset (CSV/Excel) or identify an image."""
     return _via_controller(f"analyze {args.path}")
 
 
 def cmd_identify(args) -> int:
+    """Identify the main object in an image."""
     return _via_controller(f"identify {args.path}")
 
 
@@ -350,6 +429,7 @@ def cmd_library(args) -> int:
 
 
 def cmd_scope(args) -> int:
+    """Manage authorized security-testing scopes."""
     from .pentest import scope
     if args.scope_cmd == "list":
         for s in scope.list_scopes():
@@ -379,6 +459,7 @@ def cmd_scan(args) -> int:
 
 
 def cmd_trust(args) -> int:
+    """Choose which MEDIUM actions run hands-free. HIGH can never be trusted."""
     from .control.router import HIGH_ACTIONS, MEDIUM_ACTIONS
     cfg = Config.load()
     if args.action is None:
@@ -402,6 +483,8 @@ def cmd_trust(args) -> int:
     print(f"Trusted: {', '.join(cfg.trusted_actions) or 'none'}")
     return 0
 
+
+# --- encryption ------------------------------------------------------------
 
 def cmd_vault(args) -> int:
     from .security import vault
@@ -465,6 +548,8 @@ def cmd_restore(args) -> int:
     return 0
 
 
+# --- parser ----------------------------------------------------------------
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="cipher", description="CIPHER - private voice assistant")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -520,6 +605,21 @@ def build_parser() -> argparse.ArgumentParser:
     chp = sub.add_parser("chat", help="talk to the local model (cannot act)")
     chp.add_argument("text", nargs="*")
     chp.set_defaults(func=cmd_chat)
+
+    cbp = sub.add_parser("chatbot", help="open the chat window in your browser "
+                         "(same brain as voice, actions still ask first)")
+    cbp.add_argument("--port", type=int, default=0, help="fixed port (default: any free one)")
+    cbp.add_argument("--no-browser", action="store_true", help="just print the address")
+    cbp.add_argument("--public-host", action="append", default=[], metavar="NAME",
+                     help="the address your tunnel serves it at, e.g. cipher.example.com")
+    cbp.set_defaults(func=cmd_chatbot)
+
+    cup = sub.add_parser("chatbot-user", help="add, remove or list chat window accounts")
+    cup.add_argument("op", choices=["add", "remove", "list"])
+    cup.add_argument("name", nargs="?")
+    cup.add_argument("--owner", action="store_true",
+                     help="full access (actions, your library). Default: member, chat only")
+    cup.set_defaults(func=cmd_chatbot_user)
 
     for name, fn, h in (("analyze", cmd_analyze, "summarize a dataset or image"),
                         ("identify", cmd_identify, "identify the object in an image"),

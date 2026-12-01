@@ -1,3 +1,15 @@
+"""Knowledge library - CIPHER learns from books, PDFs and notes.
+
+"Learning" here is storing and indexing, not training: a document is split
+into chunks and searched with TF-IDF. Answers are RETRIEVED, ATTRIBUTED quotes
+- the library never generates, and nothing retrieved is ever executed. Making
+CIPHER *do* something always requires an explicit command from you, routed
+through cipher.security - never a sentence found inside a document.
+
+Rebuilt 2026-10-07; sample(), the doc-scoped ask() and _looks_like are the
+recovered originals.
+"""
+
 from __future__ import annotations
 
 import hashlib
@@ -18,12 +30,19 @@ _WORD = re.compile(r"[a-z0-9]+")
 
 
 def _looks_like(spoken: str, name: str) -> bool:
+    """Does a spoken book reference point at this filename?
+
+    Word overlap, not difflib: "the hacking book" and
+    "How to Hack Like a PORNSTAR (1).pdf" share no long substring, but the
+    owner naming any distinctive word from the title is the normal case.
+    """
     want = {w for w in _WORD.findall(spoken.lower()) if len(w) > 3}
     got = set(_WORD.findall(name.lower()))
     if not want:
         return False
     if want & got:
         return True
+    # "the hacking book" -> "hack": allow a prefix match on longer words.
     return any(g.startswith(w[:4]) for w in want for g in got if len(g) > 3)
 
 
@@ -38,6 +57,7 @@ who why will with you your""".split())
 
 
 def _terms(text: str) -> list[str]:
+    """Unigrams and bigrams, stopwords dropped - what the index matches on."""
     words = [w for w in _tokens(text) if w not in _STOP and len(w) > 1]
     return words + [f"{a} {b}" for a, b in zip(words, words[1:])]
 
@@ -45,7 +65,7 @@ def _terms(text: str) -> list[str]:
 class Library:
     def __init__(self) -> None:
         self.docs: list[dict] = []
-        self.chunks: list[dict] = []
+        self.chunks: list[dict] = []      # {doc_id, idx, text}
         self._index = None
         self._idf: dict[str, float] = {}
         if DOCS_PATH.exists():
@@ -71,6 +91,7 @@ class Library:
                              "recognisable object in its pictures")
         pieces = ingest.chunk(text)
         doc_id = hashlib.sha1(f"{p.resolve()}::{p.name}".encode()).hexdigest()[:12]
+        # Re-learning the same file replaces it rather than duplicating it.
         self.chunks = [c for c in self.chunks if c["doc_id"] != doc_id]
         self.docs = [d for d in self.docs if d["doc_id"] != doc_id]
         for i, piece in enumerate(pieces):
@@ -88,6 +109,12 @@ class Library:
         return doc
 
     def sync_folder(self, folder: Path) -> list[str]:
+        """Learn every new or changed book in `folder`. Returns what it learned.
+
+        The owner's way of teaching: drop a PDF/text file into data/books/
+        and it is read on the next start. Unchanged files (same path and
+        modified time) are skipped, so a restart costs nothing.
+        """
         folder.mkdir(parents=True, exist_ok=True)
         seen = {d["path"]: d.get("mtime") for d in self.docs}
         learned = []
@@ -101,7 +128,7 @@ class Library:
             try:
                 doc = self.add(str(p))
             except Exception:
-                continue
+                continue            # a broken file must not stop the rest
             doc["mtime"] = mtime
             self.save()
             learned.append(p.name)
@@ -122,6 +149,13 @@ class Library:
         return self.docs
 
     def sample(self, doc: str, budget: int = 6000) -> tuple[str, str] | None:
+        """Representative text of one document, within `budget` chars.
+
+        Returns (doc_name, text) or None if no document matches `doc`. Chunks
+        are taken EVENLY across the whole document, not the first few, so a
+        summary reflects the whole book rather than just its front matter -
+        the point of a summary is coverage, and books open with a preface.
+        """
         wanted = [d for d in self.docs if _looks_like(doc, d["name"])]
         if not wanted:
             return None
@@ -131,6 +165,7 @@ class Library:
             key=lambda c: c["idx"])]
         if not chunks:
             return None
+        # Stride so the sampled chunks span the book; always keep the first.
         picked, used, i = [], 0, 0
         step = max(1, len(chunks) // 40)
         while i < len(chunks) and used < budget:
@@ -139,8 +174,16 @@ class Library:
             i += step
         return wanted[0]["name"], "\n\n".join(picked)[:budget]
 
+    # --- retrieval ----------------------------------------------------------
 
     def _ensure_index(self) -> None:
+        """Sublinear TF-IDF, unit-normalised, as sparse dicts.
+
+        Pure Python on purpose (2026-10-07): the original used scikit-learn,
+        which imports scipy, and Smart App Control on this laptop blocks
+        scipy's DLLs intermittently - that took the whole library down. A few
+        thousand chunks of a personal library do not need sparse BLAS.
+        """
         if self._index is not None or not self.chunks:
             return
         docs = [_terms(c["text"]) for c in self.chunks]
@@ -179,6 +222,7 @@ class Library:
         return ", ".join(d["name"] for d in self.docs if d["doc_id"] in doc_ids)
 
     def _flagged_chunks(self) -> set:
+        """(doc_id, chunk idx) of every passage with instruction-like text."""
         return {(d["doc_id"], f["chunk"]) for d in self.docs
                 for f in d.get("injection_flags") or []}
 
@@ -186,6 +230,14 @@ class Library:
         return any(d["doc_id"] == doc_id and d.get("injection_flags") for d in self.docs)
 
     def ask(self, question: str, k: int = 3, doc: str = "") -> str:
+        """Answer from the library: retrieved, attributed quotes only.
+
+        `doc` narrows to one document by (fuzzy) name. Without it, a question
+        about one book can be answered out of another: "covering your tracks"
+        matched a passage about sorting music TRACKS in an unrelated book,
+        and the reply confidently described the wrong document. Over-fetch
+        then filter, so scoping costs no extra index.
+        """
         if not self.docs:
             return "The library is empty. Add a book with 'learn <file>'."
         if doc:

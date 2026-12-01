@@ -1,10 +1,12 @@
+"""Quick, read-only statistics for a CSV or Excel file. Rebuilt 2026-10-07."""
+
 from __future__ import annotations
 
 from pathlib import Path
 
 
 def analyze(path: str) -> str:
-    import pandas as pd
+    import pandas as pd                          # lazy: heavy import
 
     p = Path(path).expanduser()
     if not p.is_file():

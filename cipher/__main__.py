@@ -1,3 +1,5 @@
+"""Enables `python -m cipher ...`."""
+
 import sys
 
 from .cli import main

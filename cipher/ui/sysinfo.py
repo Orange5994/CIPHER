@@ -1,3 +1,8 @@
+"""CPU / memory / battery for the window - Windows APIs via ctypes, no psutil.
+
+Nothing here touches the network; it only asks the local kernel.
+"""
+
 from __future__ import annotations
 
 import ctypes
@@ -25,16 +30,17 @@ class _Power(ctypes.Structure):
                 ("BatteryLifeTime", wintypes.DWORD), ("BatteryFullLifeTime", wintypes.DWORD)]
 
 
-_last: tuple[int, int] | None = None
+_last: tuple[int, int] | None = None     # (idle, total) at the previous call
 
 
 def cpu_percent() -> float:
+    """Busy % since the previous call (the first call returns 0)."""
     global _last
     idle, kern, user = _FileTime(), _FileTime(), _FileTime()
     if not ctypes.windll.kernel32.GetSystemTimes(
             ctypes.byref(idle), ctypes.byref(kern), ctypes.byref(user)):
         return 0.0
-    now = (idle.value(), kern.value() + user.value())
+    now = (idle.value(), kern.value() + user.value())    # kernel time includes idle
     prev, _last = _last, now
     if prev is None or now[1] == prev[1]:
         return 0.0
@@ -49,11 +55,12 @@ def memory_percent() -> float:
 
 
 def battery() -> tuple[float, bool] | None:
+    """(percent, plugged in) or None on a machine without a battery."""
     p = _Power()
     if not ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(p)):
         return None
     pct = p.BatteryLifePercent & 0xFF
-    if pct == 255 or (p.BatteryFlag & 0xFF) == 128:
+    if pct == 255 or (p.BatteryFlag & 0xFF) == 128:      # unknown / no battery
         return None
     return float(pct), p.ACLineStatus == 1
 

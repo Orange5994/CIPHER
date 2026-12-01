@@ -1,3 +1,12 @@
+"""Run the trained intent brain: text in, structured intent out.
+
+Kept deliberately small and dependency-light so CIPHER's runtime venv can import
+it. Loading is lazy and cached - the first call pays for the checkpoint, every
+call after it is a handful of forward passes on a ~5M-param model.
+
+  python brain/intent_infer.py "could you turn the volume up"
+"""
+
 from __future__ import annotations
 
 import math
@@ -8,23 +17,26 @@ from pathlib import Path
 BRAIN_DIR = Path(__file__).resolve().parent
 DEFAULT_OUT = BRAIN_DIR / "out" / "intent"
 
+# brain/ modules import each other flatly (`from model import GPT`), so make the
+# directory importable when this is loaded from inside the cipher package.
 if str(BRAIN_DIR) not in sys.path:
     sys.path.insert(0, str(BRAIN_DIR))
 
 
 @dataclass(frozen=True)
 class Prediction:
-    name: str
+    name: str                 # an intent name from intents.INTENTS
     arg: str | None
-    confidence: float
-    action_confidence: float
-    raw: str
+    confidence: float         # geometric mean over the whole completion
+    action_confidence: float  # the weakest step while spelling the action name
+    raw: str                  # exactly what the model emitted, for the audit trail
 
 
 class IntentBrain:
+    """A loaded intent model. Construct once, call `predict` many times."""
 
     def __init__(self, out_dir: str | Path = DEFAULT_OUT) -> None:
-        import torch
+        import torch                                   # lazy: heavy import
         from model import GPT, GPTConfig
         from tokenizer import CharTokenizer
 
@@ -39,6 +51,7 @@ class IntentBrain:
         self.accuracy = ckpt.get("accuracy")
 
     def predict(self, text: str) -> Prediction | None:
+        """Greedy-decode one intent line. None if the model emits nonsense."""
         import torch
         from intents import format_prompt, parse_intent
 
@@ -69,6 +82,12 @@ class IntentBrain:
 
         conf = math.exp(sum(logps) / len(logps)) if logps else 0.0
 
+        # Averaged over the whole completion, confidence is close to useless:
+        # a long path copied one character at a time drowns the one step that
+        # actually mattered. The decision worth scoring is *which action* - the
+        # characters before the ":" - and the weakest of those steps is the
+        # honest measure of it. (Character-level tokens, so char index == token
+        # index, which is what makes this slice exact.)
         colon = raw.find(":")
         name_logps = logps[:colon] if colon > 0 else logps
         action_conf = math.exp(min(name_logps)) if name_logps else 0.0
@@ -80,6 +99,8 @@ _brain: IntentBrain | None = None
 
 
 def get_brain(out_dir: str | Path = DEFAULT_OUT) -> IntentBrain | None:
+    """Cached loader. Returns None if the brain hasn't been trained yet, so
+    callers can fall back to the rule-based router without special-casing."""
     global _brain
     if _brain is None:
         out = Path(out_dir)

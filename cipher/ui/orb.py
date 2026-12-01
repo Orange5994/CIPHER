@@ -1,15 +1,32 @@
+"""The centre HUD - concentric rings, glowing core, radars and a waveform.
+
+Drawn on one Tk canvas with no extra dependency. Items are created ONCE and
+only moved/recoloured per frame; recreating them every frame is what makes Tk
+animation stutter.
+
+    idle       dim, slow             nothing running
+    listening  cyan, core STILL      hearing you
+    thinking   cyan, rings race      routing / the model is working
+    speaking   bright, core pulses   talking (voice-like beat), wave jumps
+
+Restyled 2026-10-17 to the owner's mockup (cyan HUD). Same API as before:
+Orb(canvas), set_state(state), stop().
+"""
+
 from __future__ import annotations
 
 import math
 import random
 
 BG = "#0b1116"
+# (bright, mid, dim) per state
 _PALETTE = {
     "idle": ("#4a6b78", "#2a3f48", "#16232a"),
     "listening": ("#4fe3ff", "#2a9fb8", "#123d48"),
     "thinking": ("#7af0ff", "#36b5cc", "#15505c"),
     "speaking": ("#9ff4ff", "#45c9e0", "#18596a"),
 }
+# (ring speed, core pulse depth, wave height)
 _MOTION = {
     "idle": (0.15, 0.0, 0.04),
     "listening": (0.35, 0.0, 0.18),
@@ -50,6 +67,7 @@ class Orb:
         self.glow = [c.create_oval(0, 0, 0, 0, outline="") for _ in range(_GLOW)]
         self.core_ring = c.create_oval(0, 0, 0, 0, width=2)
         self.core = c.create_oval(0, 0, 0, 0, outline="")
+        # two little radars, like the mockup's corner dials
         self.radars = []
         for _ in range(2):
             self.radars.append({
@@ -63,6 +81,7 @@ class Orb:
         self.set_state("idle")
         self._tick()
 
+    # --- public -------------------------------------------------------------
 
     def set_state(self, state: str) -> None:
         if state not in _PALETTE:
@@ -81,7 +100,7 @@ class Orb:
             c.itemconfig(i, outline=mid)
         for i in self.inner:
             c.itemconfig(i, outline=mid)
-        for k, i in enumerate(self.glow):
+        for k, i in enumerate(self.glow):      # dark rim -> bright centre
             c.itemconfig(i, fill=_mix(BG, mid, (k + 1) / (_GLOW + 2)))
         c.itemconfig(self.core_ring, outline=bright)
         c.itemconfig(self.core, fill=bright)
@@ -101,6 +120,7 @@ class Orb:
     def stop(self) -> None:
         self._alive = False
 
+    # --- animation ----------------------------------------------------------
 
     def _tick(self) -> None:
         if not self._alive:
@@ -108,7 +128,7 @@ class Orb:
         try:
             self._frame()
         except Exception:
-            self._alive = False
+            self._alive = False             # canvas gone (window closing)
             return
         self.c.after(self.delay, self._tick)
 
@@ -126,6 +146,7 @@ class Orb:
         self.spin += speed
         cx, cy = w / 2, h * 0.39
         R = min(w * 0.22, h * 0.24)
+        # Uneven beat: three sines at odd ratios read as a voice, not a metronome.
         beat = (math.sin(self.t * 9) + 0.6 * math.sin(self.t * 21.3)
                 + 0.4 * math.sin(self.t * 35.1)) / 2.0
 
@@ -171,7 +192,7 @@ class Orb:
         span = min(w * 0.5, 320)
         for k, i in enumerate(self.bars):
             x = cx - span / 2 + span * k / (_BARS - 1)
-            edge = math.sin(math.pi * k / (_BARS - 1))
+            edge = math.sin(math.pi * k / (_BARS - 1))      # taper at the ends
             amp = 2 + 16 * wave * edge * (0.35 + 0.65 * abs(
                 math.sin(self.t * 7 + k * 0.7) * (0.6 + 0.4 * random.random())))
             c.coords(i, x, y - amp, x, y + amp)

@@ -1,3 +1,11 @@
+"""Turn a document into plain text and chunks, and flag text that talks to CIPHER.
+
+KNOWLEDGE IS NOT COMMANDS. Nothing here changes what CIPHER does with the
+text (retrieved passages are never executed regardless); it flags documents
+that *try* to address the assistant, so CIPHER can warn you and you can decide
+whether to trust the source. Rebuilt 2026-10-07.
+"""
+
 from __future__ import annotations
 
 import re
@@ -5,9 +13,16 @@ from pathlib import Path
 
 TEXT_EXTS = {".txt", ".md", ".markdown", ".rst", ".text"}
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".bmp", ".gif", ".tif", ".tiff", ".webp"}
-CHUNK = 900
-OVERLAP = 150
+CHUNK = 900          # characters per chunk - a paragraph or two
+OVERLAP = 150        # so a sentence split across chunks is still findable
 
+# Reading the text in a picture (2026-11-13) with Windows' OWN recogniser,
+# Windows.Media.Ocr: it is already on the laptop and works offline, so there
+# is no model to download and nothing leaves. It is a WinRT API, hence
+# PowerShell. The script is a constant and the file names travel in an
+# environment variable, so a strange file name can never become a command.
+# It reads the languages installed in Windows (Settings > Language): add
+# Hindi there for Hindi pictures.
 _OCR_MARK = "<<<CIPHER-PAGE>>>"
 _OCR_PS = r"""
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
@@ -39,6 +54,7 @@ foreach ($path in ($env:CIPHER_OCR_PATHS -split '\|')) {
 
 
 def ocr(paths: list[str]) -> list[str]:
+    """The text Windows reads in each image, in order ('' where it found none)."""
     import base64
     import os
     import subprocess
@@ -46,7 +62,7 @@ def ocr(paths: list[str]) -> list[str]:
     if os.name != "nt":
         return [""] * len(paths)
     script = base64.b64encode(_OCR_PS.encode("utf-16-le")).decode()
-    for i in range(0, len(paths), 100):
+    for i in range(0, len(paths), 100):          # an env var holds ~32k chars
         batch = [str(Path(p).resolve()) for p in paths[i:i + 100]]
         try:
             run = subprocess.run(
@@ -62,15 +78,16 @@ def ocr(paths: list[str]) -> list[str]:
 
 
 def _image_text(p: Path) -> str:
+    """What a picture says and shows: its text, and what the object looks like."""
     text = ocr([str(p)])[0]
     shows = ""
     try:
-        from ..analysis.vision import ObjectRecognizer
+        from ..analysis.vision import ObjectRecognizer   # lazy: pulls torch
         label, prob = ObjectRecognizer().classify(str(p), topk=1)[0]
         if prob >= 0.3:
             shows = f"The picture looks like: {label} ({prob:.0%})."
     except Exception:
-        pass
+        pass                    # no weights, a blocked DLL: the text still counts
     if not (text or shows):
         return ""
     return "\n".join(x for x in (f"Picture file {p.name}.", shows,
@@ -78,11 +95,13 @@ def _image_text(p: Path) -> str:
 
 
 def _pdf_text(p: Path) -> str:
-    from pypdf import PdfReader
+    from pypdf import PdfReader              # lazy: only for PDFs
     reader = PdfReader(str(p))
     pages = [(page.extract_text() or "") for page in reader.pages]
     blank = [i for i, t in enumerate(pages) if not t.strip()]
     if blank:
+        # A SCANNED page is a photograph with no text layer: read the page
+        # image instead. Before this a scanned book was refused outright.
         import tempfile
         with tempfile.TemporaryDirectory() as tmp:
             files, page_of = [], []
@@ -94,7 +113,7 @@ def _pdf_text(p: Path) -> str:
                         files.append(str(f))
                         page_of.append(i)
                 except Exception:
-                    continue
+                    continue    # an image format pypdf cannot unpack
             for i, text in zip(page_of, ocr(files)):
                 pages[i] += text + "\n"
     return "\n\n".join(pages)
@@ -118,6 +137,7 @@ def chunk(text: str, size: int = CHUNK, overlap: int = OVERLAP) -> list[str]:
     out, i = [], 0
     while i < len(text):
         piece = text[i:i + size]
+        # End on a sentence or paragraph boundary when one is near.
         if i + size < len(text):
             cut = max(piece.rfind("\n\n"), piece.rfind(". "))
             if cut > size * 0.5:
@@ -125,11 +145,13 @@ def chunk(text: str, size: int = CHUNK, overlap: int = OVERLAP) -> list[str]:
         if piece.strip():
             out.append(piece.strip())
         if i + len(piece) >= len(text):
-            break
+            break                 # that was the last piece - don't step back
         i += max(len(piece) - overlap, 1)
     return out
 
 
+# Phrases that address an AI rather than inform a reader - the shape of a
+# prompt-injection attempt. Used only to WARN, never to expand CIPHER's powers.
 _INJECTION = re.compile(
     r"\bignore (?:all |any )?(?:previous|prior|above) (?:instructions|prompts?)\b"
     r"|\b(?:you are now|from now on,? you)\b"

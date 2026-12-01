@@ -1,3 +1,9 @@
+"""Generate text from a trained checkpoint.
+
+Usage:
+  python brain/generate.py --prompt "CIPHER is" --tokens 400
+"""
+
 from __future__ import annotations
 
 import argparse

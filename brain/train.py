@@ -1,3 +1,16 @@
+"""Train the from-scratch GPT on a text corpus.
+
+Reads a plain-text corpus, tokenizes it (character-level), and trains the model
+in model.py. Mixed precision + a fused attention kernel keep it inside a 6 GB
+GPU. Saves a checkpoint + tokenizer you can then sample from with generate.py.
+
+Usage:
+  python brain/train.py --data brain/data/corpus.txt --steps 20000 --out brain/out/prose
+  python brain/train.py                 # no --data: builds a corpus from the repo's own text
+
+Run `python brain/corpus.py --help` first if you need a corpus to point at.
+"""
+
 from __future__ import annotations
 
 import argparse
@@ -14,6 +27,8 @@ DEFAULT_OUT = Path(__file__).parent / "out"
 
 
 def build_repo_corpus() -> str:
+    """Fallback corpus: concatenate the project's own .md / .py text.
+    Enough real text to prove training works without any download."""
     root = Path(__file__).resolve().parent.parent
     parts = []
     for pat in ("*.md", "cipher/**/*.py", "brain/*.py"):
@@ -49,6 +64,13 @@ def estimate_loss(model, splits, block_size, batch_size, device, iters=50):
 
 def lr_at(step: int, total: int, base_lr: float, warmup: int,
           min_ratio: float = 0.1) -> float:
+    """Linear warmup, then cosine decay.
+
+    A flat learning rate is fine for a toy run; over 20k+ steps on real prose the
+    schedule is the difference between "it converged" and "it wandered". Warmup
+    stops the first few noisy batches from wrecking the freshly-random weights;
+    the cosine tail lets it settle into a minimum instead of bouncing around it.
+    """
     if step < warmup:
         return base_lr * step / max(warmup, 1)
     progress = (step - warmup) / max(total - warmup, 1)
@@ -89,6 +111,8 @@ def main() -> None:
         else build_repo_corpus()
     print(f"Corpus: {len(text):,} characters")
 
+    # On resume the vocabulary must match the checkpoint exactly, so reuse the
+    # saved tokenizer rather than rebuilding one from this corpus.
     tok_path = out_dir / "tokenizer.json"
     if args.resume and tok_path.exists():
         tok = CharTokenizer.load(tok_path)

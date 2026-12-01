@@ -1,1 +1,1 @@
-pass
+"""cipher.knowledge"""

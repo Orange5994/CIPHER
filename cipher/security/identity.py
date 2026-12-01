@@ -1,3 +1,10 @@
+"""The second factor: a PIN only the owner knows. Rebuilt 2026-10-07.
+
+The PIN is never stored. identity.json holds a random salt and a scrypt hash
+(PBKDF2 if this Python's OpenSSL lacks scrypt), and verification compares in
+constant time so response timing reveals nothing about how close a guess was.
+"""
+
 from __future__ import annotations
 
 import hashlib

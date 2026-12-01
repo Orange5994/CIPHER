@@ -12,3 +12,10 @@ brain/data/
 *.onnx
 _recovery/logs/
 _recovery/fragments/
+
+# never published: generated training data, session notes, recovery transcripts
+brain/data_real/
+brain/data_real2/
+_recovery/
+WORKLOG.md
+*.log

@@ -1,3 +1,12 @@
+"""Pop-up setup window: PIN, voiceprint, encryption passphrase.
+
+Exists because the owner could not enter a PIN in the terminal (getpass hides
+input and some terminals never deliver it). tkinter is in the standard
+library, so this needs nothing extra. Recording runs on a worker thread and
+reports back through root.after, so the window never freezes.
+Rebuilt 2026-10-07 from the Phase 1 notes.
+"""
+
 from __future__ import annotations
 
 import threading
@@ -20,6 +29,7 @@ def main() -> int:
     status = tk.StringVar(value="Set a PIN first - it protects destructive actions.")
     samples: list = []
 
+    # --- 1. PIN -----------------------------------------------------------
     ttk.Label(frm, text="1. Second-factor PIN", font=("", 11, "bold")).grid(sticky="w")
     pin, pin2 = tk.StringVar(), tk.StringVar()
     e1 = ttk.Entry(frm, textvariable=pin, show="*", width=24)
@@ -51,6 +61,7 @@ def main() -> int:
 
     ttk.Button(frm, text="Save PIN", command=save_pin).grid(sticky="w", pady=(4, 12))
 
+    # --- 2. voiceprint ----------------------------------------------------
     ttk.Label(frm, text="2. Owner voiceprint", font=("", 11, "bold")).grid(sticky="w")
     ttk.Label(frm, text=f"Speak a sentence or two each time (~{SECONDS:.0f}s).").grid(sticky="w")
     rec_btn = ttk.Button(frm, text=f"Record a sample (0/{SAMPLES})")
@@ -106,6 +117,7 @@ def main() -> int:
 
     ttk.Button(frm, text="Save voiceprint", command=save_voice).grid(sticky="w", pady=(4, 12))
 
+    # --- 3. encryption (optional) ----------------------------------------
     ttk.Label(frm, text="3. Encryption passphrase (optional)",
               font=("", 11, "bold")).grid(sticky="w")
     pw = tk.StringVar()

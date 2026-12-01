@@ -1,3 +1,22 @@
+"""Build a training corpus for the language model.
+
+Track A ("better language") needs real prose, and a lot more of it than the
+repo's own source code. This assembles a single .txt from local files you point
+it at - a folder of books, notes, PDFs - and normalises it into something the
+character-level tokenizer can chew on.
+
+Nothing here is required at CIPHER runtime. It is a build-time tool: the corpus is
+written to disk once and `train.py --data` reads it locally from then on.
+
+Usage:
+  python brain/corpus.py --src "C:/books" --out brain/data/corpus.txt
+  python brain/corpus.py --fetch gutenberg --out brain/data/corpus.txt
+
+`--fetch gutenberg` is the one thing here that touches the network, it is opt-in
+and never runs unless you ask for it. It downloads public-domain books from
+Project Gutenberg once, so you have a real 5-10 MB corpus to train on.
+"""
+
 from __future__ import annotations
 
 import argparse
@@ -8,6 +27,9 @@ from pathlib import Path
 
 TEXT_EXTS = {".txt", ".md", ".markdown", ".rst", ".text"}
 
+# Public-domain books (Project Gutenberg ids). Chosen for volume and for being
+# ordinary narrative English - which is what makes the model's output read like
+# prose rather than like source code.
 GUTENBERG = [
     (1342, "Pride and Prejudice - Austen"),
     (2701, "Moby Dick - Melville"),
@@ -23,6 +45,8 @@ GUTENBERG = [
     (5200, "Metamorphosis - Kafka"),
 ]
 
+# Gutenberg wraps each book in a licence header/footer. Keeping it would teach
+# the model to emit boilerplate, so we cut between these markers.
 _START = re.compile(r"\*\*\*\s*START OF TH(?:E|IS) PROJECT GUTENBERG EBOOK.*?\*\*\*",
                     re.I | re.S)
 _END = re.compile(r"\*\*\*\s*END OF TH(?:E|IS) PROJECT GUTENBERG EBOOK.*?\*\*\*",
@@ -40,6 +64,12 @@ def strip_gutenberg_boilerplate(text: str) -> str:
 
 
 def normalise(text: str) -> str:
+    """Fold the long tail of exotic characters into ASCII-ish text.
+
+    A character-level model spends one vocabulary slot on every distinct
+    character it sees. Left alone, a handful of stray glyphs bloat the vocab and
+    waste capacity, so we map the common typographic ones and drop the rest.
+    """
     text = unicodedata.normalize("NFKC", text)
     for a, b in (("\u2018", "'"), ("\u2019", "'"), ("\u201c", '"'), ("\u201d", '"'),
                  ("\u2013", "-"), ("\u2014", " - "), ("\u2026", "..."),
@@ -48,12 +78,14 @@ def normalise(text: str) -> str:
     text = text.replace("\r\n", "\n").replace("\r", "\n")
     text = re.sub(r"[ \t]+", " ", text)
     text = re.sub(r" *\n *", "\n", text)
-    text = re.sub(r"\n{3,}", "\n\n", text)
+    text = re.sub(r"\n{3,}", "\n\n", text)          # at most one blank line
+    # Drop anything still outside printable ASCII + newline.
     text = "".join(c for c in text if c == "\n" or 32 <= ord(c) < 127)
     return text.strip()
 
 
 def read_local(src: Path) -> list[tuple[str, str]]:
+    """Return [(name, text)] for every readable text/PDF file under `src`."""
     files = [src] if src.is_file() else sorted(
         p for p in src.rglob("*") if p.is_file())
     out: list[tuple[str, str]] = []
@@ -66,7 +98,7 @@ def read_local(src: Path) -> list[tuple[str, str]]:
                 print(f"  skip {f.name}: {e}")
         elif ext == ".pdf":
             try:
-                from pypdf import PdfReader
+                from pypdf import PdfReader           # lazy: only needed for PDFs
                 pages = [(pg.extract_text() or "") for pg in PdfReader(str(f)).pages]
                 out.append((f.name, "\n".join(pages)))
             except Exception as e:
@@ -75,7 +107,8 @@ def read_local(src: Path) -> list[tuple[str, str]]:
 
 
 def fetch_gutenberg(limit_mb: float) -> list[tuple[str, str]]:
-    from urllib.request import Request, urlopen
+    """Download public-domain books until we have roughly `limit_mb` of text."""
+    from urllib.request import Request, urlopen        # lazy: opt-in path only
 
     out: list[tuple[str, str]] = []
     total = 0

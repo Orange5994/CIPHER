@@ -1,3 +1,15 @@
+"""Encryption at rest for CIPHER's local data. Rebuilt 2026-10-07.
+
+A master passphrase -> scrypt -> Fernet key. The key is never stored:
+vault.meta.json holds only the salt and an encrypted canary, which is how a
+passphrase is checked without keeping anything that could decrypt the data.
+
+  lock(pw)    tar the SENSITIVE files -> encrypt -> data/vault.enc -> delete plaintext
+  unlock(pw)  the reverse; a wrong passphrase leaves everything locked
+  backup()    a self-contained .kbak (embeds its own salt) - restorable on a
+              clean machine with only the passphrase; needs no vault init
+"""
+
 from __future__ import annotations
 
 import base64
@@ -11,11 +23,21 @@ from pathlib import Path
 from ..config import DATA_DIR
 
 VAULT_META = DATA_DIR / "vault.meta.json"
-VAULT_ENC = DATA_DIR / "vault.enc"
+VAULT_ENC = DATA_DIR / "vault.enc"          # present == locked
+# ON-DISK FORMAT - deliberately still says "kanu". It is written into every
+# vault and read back to prove the passphrase is right; changing it would make
+# every vault sealed before the 2026-09-16 rename undecryptable.
 _CANARY = b"kanu-vault-ok"
 
+# Files/dirs protected by lock/unlock (relative to DATA_DIR).
+# "audit" is the DIRECTORY of per-day logs; "audit.log.jsonl" is the older
+# single file. Both are listed so that rotating the log did not quietly drop
+# it out of encryption at rest - a missing name here fails silently.
 SENSITIVE = ["identity.json", "audit.log.jsonl", "audit", "scopes.json",
-             "voiceprint.npy", "config.json", "library"]
+             "voiceprint.npy", "config.json", "library",
+             "chats",         # the chat window's saved conversations (2026-11-30)
+             "uploads",       # ...and the files attached in it
+             "chat_users.json"]  # ...and its password hashes
 
 _SCRYPT_N, _SCRYPT_R, _SCRYPT_P = 2 ** 15, 8, 1
 
@@ -77,6 +99,7 @@ def _tar_paths(paths: list[Path], base: Path) -> bytes:
 
 
 def _untar(blob: bytes, dest: Path) -> list[str]:
+    """Extract, refusing any member that would land outside `dest`."""
     dest = dest.resolve()
     names = []
     with tarfile.open(fileobj=io.BytesIO(blob), mode="r:gz") as tar:
@@ -89,6 +112,8 @@ def _untar(blob: bytes, dest: Path) -> list[str]:
     return names
 
 
+# --- lock / unlock (at rest) ------------------------------------------------
+
 def lock(passphrase: str) -> int:
     if not verify(passphrase):
         raise ValueError("Wrong passphrase.")
@@ -100,6 +125,7 @@ def lock(passphrase: str) -> int:
         raise RuntimeError("Nothing to lock yet.")
     blob = _fernet(passphrase, _salt()).encrypt(_tar_paths(present, DATA_DIR))
     VAULT_ENC.write_bytes(blob)
+    # Remove the plaintext originals now that the ciphertext is safely on disk.
     for p in present:
         shutil.rmtree(p) if p.is_dir() else p.unlink()
     return len(present)
@@ -118,10 +144,19 @@ def unlock(passphrase: str) -> int:
     return len(names)
 
 
-_BACKUP_MAGIC = b"KANU1\n"
+# --- backup / restore -------------------------------------------------------
+
+# ON-DISK FORMAT - still "KANU1" for the same reason as _CANARY above: every
+# backup taken before the rename carries this header, and `restore` checks it.
+_BACKUP_MAGIC = b"KANU1\n"   # header so restore recognizes the format
 
 
 def backup(passphrase: str, out_path: str) -> str:
+    """Encrypt every SENSITIVE item that exists into one portable file.
+
+    The salt travels inside the file, so it can be restored on a clean machine
+    with only the passphrase (no prior CIPHER setup required).
+    """
     if len(passphrase) < 8:
         raise ValueError("Passphrase must be at least 8 characters.")
     present = [DATA_DIR / n for n in SENSITIVE if (DATA_DIR / n).exists()]

@@ -1,3 +1,23 @@
+"""Train the intent brain: command -> structured CIPHER action.
+
+This is the same GPT from model.py, but the objective is different from
+free-text training in one important way: the loss is computed **only on the
+completion**. The model is never rewarded for predicting the user's words back
+at itself - all of its capacity goes into the mapping that matters.
+
+    >> could you turn the volume up please
+    => set_volume: up
+       ^^^^^^^^^^^^^^^ the only part that carries loss
+
+Because the output space is closed (see intents.py), a very small model does
+this well. Accuracy here is exact-match on held-out phrasings *and* held-out
+slot values, which is the number worth quoting - not the loss.
+
+Usage:
+  python brain/make_intent_data.py --n 40000
+  python brain/train_intent.py --steps 4000
+"""
+
 from __future__ import annotations
 
 import argparse
@@ -23,18 +43,19 @@ def load_rows(path: Path) -> list[dict]:
 
 
 def encode_split(rows: list[dict], tok: CharTokenizer, block: int):
+    """Turn rows into (x, y) tensors with the prompt masked out of the loss."""
     xs, ys = [], []
     for r in rows:
         prompt = format_prompt(r["text"])
         full = prompt + format_intent(r["intent"], r["arg"]) + "\n"
         ids = tok.encode(full)
         if len(ids) > block:
-            continue
+            continue                       # far longer than any real command
         p_len = len(tok.encode(prompt))
         x = ids[:-1] + [0] * (block - len(ids))
         y = ids[1:] + [-1] * (block - len(ids))
         for i in range(min(p_len - 1, len(y))):
-            y[i] = -1
+            y[i] = -1                      # no loss on the user's own words
         xs.append(x[:block])
         ys.append(y[:block])
     return torch.tensor(xs, dtype=torch.long), torch.tensor(ys, dtype=torch.long)
@@ -43,7 +64,15 @@ def encode_split(rows: list[dict], tok: CharTokenizer, block: int):
 @torch.no_grad()
 def exact_match(model, rows: list[dict], tok: CharTokenizer, device: str,
                 block: int, limit: int = 400) -> tuple[float, float, list[tuple]]:
+    """Greedy-decode each command and compare the parsed intent to the label.
+
+    Prompts are grouped by length so a whole group decodes as one batch - with
+    learned position embeddings, left-padding would shift every position and
+    quietly degrade the result.
+    """
     model.eval()
+    # Stride, don't truncate. The val file is ordered held-out-phrasings first,
+    # so rows[:limit] would silently score only the hardest half of it.
     if len(rows) > limit:
         rows = rows[::len(rows) // limit][:limit]
     by_len: dict[int, list[dict]] = {}
@@ -73,7 +102,7 @@ def exact_match(model, rows: list[dict], tok: CharTokenizer, device: str,
                 got = parse_intent(text)
                 want = (r["intent"], r["arg"])
                 if got and got[0] == want[0]:
-                    name_correct += 1
+                    name_correct += 1        # right action, maybe wrong slot
                 if got == want:
                     correct += 1
                 elif len(wrong) < 10:
@@ -118,6 +147,8 @@ def main() -> None:
           + (f" ({torch.cuda.get_device_name(0)})" if device == "cuda"
              else " (no GPU - slow)"))
 
+    # The vocabulary covers the dataset *plus* all printable ASCII, so a command
+    # containing a character no template happened to use still encodes cleanly.
     corpus = "".join(format_prompt(r["text"]) + format_intent(r["intent"], r["arg"])
                      + "\n" for r in train_rows + val_rows)
     tok = CharTokenizer.from_text(corpus + string.printable)
@@ -193,6 +224,7 @@ def main() -> None:
         for text, want, got in wrong:
             print(f"  {text!r}\n     want {want}  got {got}")
 
+    # The number that matters most: the owner's real speech, never trained on.
     real = Path(__file__).parent / "real_phrases.jsonl"
     if real.exists():
         held = [r for r in load_rows(real) if r["split"] == "test"]
