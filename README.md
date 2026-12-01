@@ -5,37 +5,26 @@ password-protected ChatGPT-style chat window, laptop control behind a permission
 guard, learning from your PDFs/books/pictures, and guarded web research. Local
 model, nothing sent to AI companies.
 
-## 2. Badges
-
-![Python](https://img.shields.io/badge/python-3.14-blue)
-![Platform](https://img.shields.io/badge/platform-Windows%2011-lightgrey)
-![Model](https://img.shields.io/badge/model-Qwen3.5--4B%20(local)-teal)
-![Status](https://img.shields.io/badge/status-personal%20project-orange)
-
-## 3. Table of Contents
+## 2. Table of Contents
 
 1. [Project Title & Description](#1-cipher)
-2. [Badges](#2-badges)
-3. [Table of Contents](#3-table-of-contents)
-4. [Project Overview](#4-project-overview)
-5. [Features](#5-features)
-6. [Screenshots / Demo](#6-screenshots--demo)
-7. [Technology Stack](#7-technology-stack)
-8. [System Architecture](#8-system-architecture)
-9. [Project Structure](#9-project-structure)
-10. [Installation & Setup](#10-installation--setup)
-11. [Environment Variables](#11-environment-variables)
-12. [Usage Guide](#12-usage-guide)
-13. [API Documentation](#13-api-documentation)
-14. [Database Schema](#14-database-schema)
-15. [Testing](#15-testing)
-16. [Deployment](#16-deployment)
-17. [Security](#17-security)
-18. [Contributing](#18-contributing)
-19. [License](#19-license)
-20. [Contact & Acknowledgements](#20-contact--acknowledgements)
+2. [Table of Contents](#2-table-of-contents)
+3. [Project Overview](#3-project-overview)
+4. [Features](#4-features)
+5. [Screenshots / Demo](#5-screenshots--demo)
+6. [Technology Stack](#6-technology-stack)
+7. [System Architecture](#7-system-architecture)
+8. [Project Structure](#8-project-structure)
+9. [Installation & Setup](#9-installation--setup)
+10. [Usage Guide](#10-usage-guide)
+11. [API Documentation](#11-api-documentation)
+12. [Database Schema](#12-database-schema)
+13. [Testing](#13-testing)
+14. [Security](#14-security)
+15. [Contributing](#15-contributing)
+16. [Contact & Acknowledgements](#16-contact--acknowledgements)
 
-## 4. Project Overview
+## 3. Project Overview
 
 CIPHER is a personal assistant for one owner and one laptop. You can talk to it
 or type to it. It answers with a language model that runs on the laptop's own
@@ -46,7 +35,7 @@ permission guard that asks first and writes a tamper-evident audit log.
 It learns from what you give it (books, PDFs, notes, pictures, spreadsheets) and
 can look things up online through a gateway that only lets your own words leave.
 
-## 5. Features
+## 4. Features
 
 - **Voice assistant:** always-listening, wake word, owner voice lock, talk-over
   to interrupt, English and Hindi.
@@ -65,13 +54,13 @@ can look things up online through a gateway that only lets your own words leave.
   targets you have authorised.
 - **Encryption at rest:** `lock` / `unlock` and encrypted backups of your data.
 
-## 6. Screenshots / Demo
+## 5. Screenshots / Demo
 
 The chat window answering a question, running on the laptop:
 
 ![CIPHER chat window](docs/chat-window.jpg)
 
-## 7. Technology Stack
+## 6. Technology Stack
 
 | Part | Technology |
 |---|---|
@@ -86,7 +75,7 @@ The chat window answering a question, running on the laptop:
 | Security | scrypt (PIN, passwords), Fernet (`cryptography`) encryption |
 | Interfaces | CLI, tkinter desktop window, browser chat page (plain HTML/JS, no CDN) |
 
-## 8. System Architecture
+## 7. System Architecture
 
 ```
 voice: mic -> VAD -> Whisper -> wake word / voice lock ─┐
@@ -101,7 +90,7 @@ every action -> scope gate -> permission guard (ask / PIN) -> audit log -> run
 going online -> web gateway (owner's words only, leak scan, https only, ...)
 ```
 
-## 9. Project Structure
+## 8. Project Structure
 
 ```
 cipher/
@@ -126,7 +115,7 @@ Not in this repository, by design: `data/` (PIN, voiceprint, audit log, chats,
 uploads, accounts, settings), `models/`, `runtime/` (llama.cpp) and the virtual
 environment.
 
-## 10. Installation & Setup
+## 9. Installation & Setup
 
 1. Python 3.14 on Windows 11, and an NVIDIA GPU (6 GB is enough).
 2. Create the environment:
@@ -142,25 +131,7 @@ environment.
    python -m cipher setup
    ```
 
-## 11. Environment Variables
-
-| Variable | Default | What it does |
-|---|---|---|
-| `CIPHER_HOME` | `./data` | Where CIPHER keeps all its data. Tests point it at a throwaway folder. |
-
-Everything else is a setting in `data/config.json`, created on first run.
-The ones you are most likely to change:
-
-| Setting | Default | What it does |
-|---|---|---|
-| `allow_web` | `false` | Lets the web gateway go online |
-| `airplane_mode` | `true` | Stops the AI libraries ever phoning home |
-| `confirm_all_actions` | `true` | Ask before every action, not just risky ones |
-| `chat_model_path` | auto | Which `.gguf` model to load |
-| `tts_voice` | `en_US-amy-low` | Piper voice |
-| `chat_public_hosts` | `[]` | Public address(es) of the chat window behind a tunnel |
-
-## 12. Usage Guide
+## 10. Usage Guide
 
 ```bash
 python -m cipher run                      # the voice assistant
@@ -186,7 +157,7 @@ python -m cipher chatbot-user remove friend
 | owner | everything: actions (ask first), your library, web research, attachments |
 | member | chat with the model only; never sees your chats or files |
 
-## 13. API Documentation
+## 11. API Documentation
 
 The chat window's server (`cipher/ui/webchat.py`) is for its own page, not a
 public API. Every POST needs the `X-Cipher: 1` header; everything except
@@ -204,7 +175,7 @@ sign-in needs the session cookie.
 | POST | `/api/upload?name=` | Attach a file (owner only) |
 | POST | `/api/delete` | Move a conversation to quarantine |
 
-## 14. Database Schema
+## 12. Database Schema
 
 No database. Everything is JSON files under `data/`:
 
@@ -219,7 +190,7 @@ No database. Everything is JSON files under `data/`:
 | `uploads/` | Attached files |
 | `quarantine/` | Anything "deleted" |
 
-## 15. Testing
+## 13. Testing
 
 Each test is a plain script and always uses a throwaway data folder:
 
@@ -243,20 +214,7 @@ Windows Smart App Control on some machines blocks native DLLs (PyAV, scipy,
 torchvision's `_C.pyd`). CIPHER stubs or works around each of these; it never
 needs Smart App Control turned off.
 
-## 16. Deployment
-
-The model runs on the laptop's GPU, so CIPHER cannot be hosted on Vercel,
-Netlify or Render. The chat window is online only while the laptop is on and
-`python -m cipher chatbot` is running. It listens on `127.0.0.1` only. A tunnel
-makes it reachable, and its address must be passed with `--public-host`.
-
-- **Tailscale (private, recommended):** run `tailscale serve --bg 8765`, then
-  `python -m cipher chatbot --port 8765 --no-browser --public-host <laptop>.<tailnet>.ts.net`.
-  Only people you invite can reach it.
-- **Cloudflare Tunnel (public):** run `cloudflared tunnel --url http://127.0.0.1:8765`,
-  then start CIPHER with the address it prints. Anyone can reach the sign-in page.
-
-## 17. Security
+## 14. Security
 
 - Every action goes through the permission guard; risk levels come from the
   code, never from the model.
@@ -269,16 +227,12 @@ makes it reachable, and its address must be passed with `--public-host`.
 - The audit log is hash-chained, so editing it shows.
 - `lock` encrypts your data at rest (Fernet, scrypt key).
 
-## 18. Contributing
+## 15. Contributing
 
 This is a personal project and does not take outside contributions. Run the
 tests in the Testing section after any change.
 
-## 19. License
-
-No license has been chosen yet, so all rights are reserved by the author.
-
-## 20. Contact & Acknowledgements
+## 16. Contact & Acknowledgements
 
 Author: [Orange5994](https://github.com/Orange5994) on GitHub.
 
